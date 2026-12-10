@@ -283,6 +283,41 @@
     }).join("");
   }
 
+  /* ---------- category guessing ---------- */
+  // Words that point to a category. Matched as whole words in the title, notes and creator.
+  const CATEGORY_WORDS = {
+    "Health": "health healthy doctor diet nutrition vitamin vitamins supplement supplements protein weight sleep heart blood sugar cholesterol gut skin cancer medical medicine symptoms",
+    "AI": "ai chatgpt gpt claude gemini copilot openai llm prompt prompts automation robot robots artificial intelligence midjourney",
+    "Real estate": "house houses home homes mortgage realtor realestate property properties rent rental landlord tenant listing flip flipping airbnb condo zillow buyer buyers closing apartment",
+    "Mental Health": "anxiety depression stress therapy therapist mindset mindfulness meditation meditate burnout trauma adhd selfcare self-care calm panic mental",
+    "Sports": "football nfl basketball nba baseball mlb soccer hockey nhl golf tennis ufc boxing espn touchdown game playoffs coach athlete sports",
+    "Funny": "funny lol lmao prank joke jokes comedy comedian hilarious meme memes fail fails laugh",
+    "Food": "recipe recipes cook cooking chef food dinner lunch breakfast meal meals bake baking chicken pasta noodles steak soup dessert grill grilling restaurant snack",
+    "Travel": "travel trip vacation flight flights hotel beach cruise resort airport itinerary europe hawaii disney national park passport",
+    "Parenting": "kid kids baby babies toddler toddlers parent parents parenting mom dad son daughter newborn school teen teens bedtime"
+  };
+  const wordsOf = t => String(t || "").toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) || [];
+  // Returns {category, why} or null. A creator's own history wins over keywords.
+  function guessCategory(title, notes, creator){
+    const valid = c => CATEGORIES.find(v => v.toLowerCase() === c.toLowerCase());
+    const cr = String(creator || "").trim().toLowerCase();
+    if (cr) {
+      const counts = new Map();
+      reels.forEach(r => { if ((r.creator || "").trim().toLowerCase() === cr && r.category && r.id !== editingId) counts.set(r.category, (counts.get(r.category) || 0) + 1); });
+      const best = [...counts].sort((a,b) => b[1] - a[1])[0];
+      if (best) return {category: valid(best[0]) || best[0], why: `${creator.trim()}'s other reels`};
+    }
+    const words = new Set([...wordsOf(title), ...wordsOf(notes), ...wordsOf(creator)]);
+    const text = " " + [...words].join(" ") + " ";
+    let top = null;
+    for (const cat of CATEGORIES) {
+      const list = (CATEGORY_WORDS[cat] || "").split(" ").filter(Boolean);
+      const hits = list.filter(w => text.includes(" " + w + " ")).length;
+      if (hits && (!top || hits > top.hits)) top = {category: cat, hits};
+    }
+    return top ? {category: top.category, why: "the words you typed"} : null;
+  }
+
   /* ---------- add / edit forms ---------- */
   function setTab(bulk){
     $("tabOne").setAttribute("aria-selected", String(!bulk));
@@ -292,7 +327,7 @@
   function msg(el, text, warn){ el.textContent = text; el.className = "msg" + (warn ? " warn" : ""); }
   function resetOne(){
     $("oneForm").reset(); $("fDate").value = today();
-    editingId = null; $("saveBtn").textContent = "Save reel"; $("cancelEdit").hidden = true;
+    editingId = null; autoCat = ""; $("catHint").textContent = ""; $("saveBtn").textContent = "Save reel"; $("cancelEdit").hidden = true;
     $("addTitle").textContent = "Add a reel"; msg($("oneMsg"), "");
     refreshOptions();
   }
@@ -311,17 +346,32 @@
     $("fCategory").value = r.category || ""; $("fLength").value = fmtLen(r.seconds); $("fDate").value = r.date || today();
     $("fNotes").value = r.notes || "";
     $("saveBtn").textContent = "Save changes"; $("cancelEdit").hidden = false; $("addTitle").textContent = "Edit reel";
-    msg($("oneMsg"), ""); refreshOptions();
+    msg($("oneMsg"), ""); autoCat = ""; $("catHint").textContent = ""; refreshOptions();
+    if (!r.category) autoCategory();
     $("addPanel").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
     const next = !r.title ? $("fTitle") : !r.creator ? $("fCreator") : !r.category ? $("fCategory") : r.seconds == null ? $("fLength") : $("fTitle");
     next.focus({preventScroll:true});
   }
 
-  $("fUrl").addEventListener("input", checkUrl);
-  $("fCategory").addEventListener("input", refreshOptions);
+  // Fill the category with a guess while it's empty or still holds our last guess.
+  let autoCat = "";
+  function autoCategory(){
+    const cur = $("fCategory").value.trim();
+    if (cur && cur !== autoCat) return;
+    const g = guessCategory($("fTitle").value, $("fNotes").value, $("fCreator").value);
+    const next = g ? g.category : "";
+    if (next === cur) return;
+    $("fCategory").value = next; autoCat = next;
+    $("catHint").textContent = g ? `Guessed from ${g.why}. Tap another to change it.` : "";
+    refreshOptions();
+  }
+  ["fTitle","fNotes","fCreator"].forEach(id => $(id).addEventListener("input", autoCategory));
+  $("fCreator").addEventListener("change", autoCategory);
+  $("fUrl").addEventListener("input", () => { checkUrl(); autoCategory(); });
+  $("fCategory").addEventListener("input", () => { autoCat = ""; $("catHint").textContent = ""; refreshOptions(); });
   $("catChips").addEventListener("click", e => {
     const b = e.target.closest("[data-cat]"); if (!b) return;
-    $("fCategory").value = b.dataset.cat; refreshOptions();
+    $("fCategory").value = b.dataset.cat; autoCat = ""; $("catHint").textContent = ""; refreshOptions();
   });
 
   $("oneForm").addEventListener("submit", async e => {
@@ -352,7 +402,10 @@
     const fresh = [...new Set(found)].filter(u => !reels.some(r => r.url === u));
     if (!fresh.length) { msg($("bulkMsg"), found.length ? "All of those links are already saved." : "No links found in that text.", true); return; }
     const cat = $("bCategory").value.trim(), cr = $("bCreator").value.trim();
-    const rows = fresh.map(url => ({url, creator: cr || creatorFromUrl(url), category: cat, date: today()}));
+    const rows = fresh.map(url => {
+      const creator = cr || creatorFromUrl(url);
+      return {url, creator, category: cat || guessCategory("", "", creator)?.category || "", date: today()};
+    });
     const {error} = await sb.from("reels").upsert(rows, {onConflict: "url", ignoreDuplicates: true});
     if (error) { msg($("bulkMsg"), "Couldn't add those links. Check your connection and try again.", true); return; }
     await load();
