@@ -142,8 +142,18 @@
     sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + items.map(i => `<option value="${esc(i.key)}">${esc(labelFn(i.key))} (${i.n})</option>`).join("");
     sel.value = items.some(i => i.key === cur) ? cur : "";
   }
+  // Erik's chosen categories always show, in this order; any others people type come after.
+  const CATEGORIES = Array.isArray(CFG.categories) && CFG.categories.length ? CFG.categories
+    : ["Health", "AI", "Real estate", "Mental Health", "Sports", "Funny"];
+  function categoryList(){
+    const used = uniq("category");
+    const byKey = new Map(used.map(c => [c.v.toLowerCase(), c]));
+    const fixed = CATEGORIES.map(v => ({v, n: byKey.get(v.toLowerCase())?.n || 0}));
+    const extra = used.filter(c => !CATEGORIES.some(v => v.toLowerCase() === c.v.toLowerCase()));
+    return [...fixed, ...extra];
+  }
   function refreshOptions(){
-    const cats = uniq("category"), creators = uniq("creator");
+    const cats = categoryList(), creators = uniq("creator");
     $("creatorList").innerHTML = creators.map(c => `<option value="${esc(c.v)}">`).join("");
     $("categoryList").innerHTML = cats.map(c => `<option value="${esc(c.v)}">`).join("");
     fillSelect($("filCat"), cats.map(c => ({key:c.v, n:c.n})), "All categories");
@@ -156,7 +166,7 @@
     const whoItems = [...who].map(([key,n]) => ({key, n})).filter(i => i.key).sort((a,b) => (b.key === me?.id) - (a.key === me?.id));
     fillSelect($("filWho"), whoItems, "Saved by anyone", k => k === me?.id ? "Saved by you" : `Saved by ${whoName(k)}`);
     $("filWho").hidden = whoItems.length < 2 && !$("filWho").value;
-    const top = [...cats].sort((a,b) => b.n - a.n).slice(0, 8);
+    const top = cats.slice(0, 12);
     const curCat = $("fCategory").value.trim().toLowerCase();
     $("catChips").innerHTML = top.map(c => `<button type="button" class="chip" data-cat="${esc(c.v)}" aria-pressed="${c.v.toLowerCase() === curCat}">${esc(c.v)}</button>`).join("");
   }
