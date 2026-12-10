@@ -144,7 +144,7 @@
   }
   // Erik's chosen categories always show, in this order; any others people type come after.
   const CATEGORIES = Array.isArray(CFG.categories) && CFG.categories.length ? CFG.categories
-    : ["Health", "AI", "Real estate", "Mental Health", "Sports", "Funny"];
+    : ["Health", "AI", "Real estate", "Mental Health", "Sports", "Funny", "Food", "Travel", "Parenting"];
   function categoryList(){
     const used = uniq("category");
     const byKey = new Map(used.map(c => [c.v.toLowerCase(), c]));

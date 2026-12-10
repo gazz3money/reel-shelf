@@ -4,6 +4,6 @@
 window.REEL_SHELF_CONFIG = {
   supabaseUrl: "https://slaevrphlilfyeywzcow.supabase.co",
   // The category buttons shown when saving a reel, in this order.
-  categories: ["Health", "AI", "Real estate", "Mental Health", "Sports", "Funny"],
+  categories: ["Health", "AI", "Real estate", "Mental Health", "Sports", "Funny", "Food", "Travel", "Parenting"],
   supabaseKey: "sb_publishable_6evCEx-xq5_9dn_IxcX-mw_Wdd3lDkO"
 };
